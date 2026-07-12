@@ -1,32 +1,51 @@
+import * as React from "react";
+import * as AccordionPrimitive from "@radix-ui/react-accordion";
+import { ChevronDown } from "lucide-react";
+
 import { cn } from "@/lib/utils";
 
-const map: Record<string, string> = {
-  Available: "bg-success/15 text-success border-success/30",
-  "On Trip": "bg-info/15 text-info border-info/30",
-  "In Shop": "bg-warning/15 text-warning border-warning/30",
-  Retired: "bg-muted text-muted-foreground border-border",
-  "Off Duty": "bg-muted text-muted-foreground border-border",
-  Suspended: "bg-destructive/15 text-destructive border-destructive/30",
-  Draft: "bg-muted text-muted-foreground border-border",
-  Dispatched: "bg-info/15 text-info border-info/30",
-  Completed: "bg-success/15 text-success border-success/30",
-  Cancelled: "bg-destructive/15 text-destructive border-destructive/30",
-  Open: "bg-warning/15 text-warning border-warning/30",
-  "In Progress": "bg-info/15 text-info border-info/30",
-};
+const Accordion = AccordionPrimitive.Root;
 
-export function StatusBadge({ status }: { status: string }) {
-  return (
-    <span
+const AccordionItem = React.forwardRef<
+  React.ElementRef<typeof AccordionPrimitive.Item>,
+  React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Item>
+>(({ className, ...props }, ref) => (
+  <AccordionPrimitive.Item ref={ref} className={cn("border-b", className)} {...props} />
+));
+AccordionItem.displayName = "AccordionItem";
+
+const AccordionTrigger = React.forwardRef<
+  React.ElementRef<typeof AccordionPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Trigger>
+>(({ className, children, ...props }, ref) => (
+  <AccordionPrimitive.Header className="flex">
+    <AccordionPrimitive.Trigger
+      ref={ref}
       className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
-        map[status] ?? "bg-secondary text-secondary-foreground border-border",
+        "flex flex-1 items-center justify-between py-4 text-sm font-medium cursor-pointer transition-all hover:underline text-left [&[data-state=open]>svg]:rotate-180",
+        className,
       )}
+      {...props}
     >
-      {status}
-    </span>
-  );
-}
+      {children}
+      <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
+    </AccordionPrimitive.Trigger>
+  </AccordionPrimitive.Header>
+));
+AccordionTrigger.displayName = AccordionPrimitive.Trigger.displayName;
 
-export const money = (n: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n || 0);
+const AccordionContent = React.forwardRef<
+  React.ElementRef<typeof AccordionPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Content>
+>(({ className, children, ...props }, ref) => (
+  <AccordionPrimitive.Content
+    ref={ref}
+    className="overflow-hidden text-sm data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down"
+    {...props}
+  >
+    <div className={cn("pb-4 pt-0", className)}>{children}</div>
+  </AccordionPrimitive.Content>
+));
+AccordionContent.displayName = AccordionPrimitive.Content.displayName;
+
+export { Accordion, AccordionItem, AccordionTrigger, AccordionContent };

@@ -3,13 +3,13 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Pencil, Trash2, AlertTriangle } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useStore, can } from "@/lib/erp/store";
-import type { Driver } from "@/lib/erp/types";
+import type { FuelLog } from "@/lib/erp/types";
 import { PageHeader } from "@/components/erp/AppLayout";
 import { DataTable, type Column } from "@/components/erp/DataTable";
-import { StatusBadge } from "@/components/erp/StatusBadge";
-import { Field, FilterSelect } from "./_app.vehicles";
+import { money } from "@/components/erp/StatusBadge";
+import { Field } from "./_app.vehicles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -20,16 +20,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -37,150 +27,102 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export const Route = createFileRoute("/_app/drivers")({
-  head: () => ({ meta: [{ title: "Driver Management — TransitOps" }] }),
-  component: DriversPage,
+export const Route = createFileRoute("/_app/fuel")({
+  head: () => ({ meta: [{ title: "Fuel Logs — TransitOps" }] }),
+  component: FuelPage,
 });
 
 const schema = z.object({
-  name: z.string().min(1, "Required"),
-  employeeId: z.string().min(1, "Required"),
-  licenseNumber: z.string().min(1, "Required"),
-  licenseCategory: z.string().min(1, "Required"),
-  licenseExpiry: z.string().min(1, "Required"),
-  phone: z.string().min(1, "Required"),
-  email: z.string().email(),
-  address: z.string().min(1, "Required"),
-  safetyScore: z.coerce.number().min(0).max(100),
-  joiningDate: z.string().min(1, "Required"),
-  status: z.enum(["Available", "On Trip", "Off Duty", "Suspended"]),
+  vehicleId: z.string().min(1, "Select a vehicle"),
+  tripId: z.string().optional(),
+  date: z.string().min(1, "Required"),
+  quantity: z.coerce.number().min(0.1, "Required"),
+  cost: z.coerce.number().min(0),
+  station: z.string().min(1, "Required"),
+  odometer: z.coerce.number().min(0),
+  distance: z.coerce.number().min(0),
 });
 type FormValues = z.infer<typeof schema>;
 
-function DriversPage() {
-  const { drivers, addDriver, updateDriver, deleteDriver, settings, currentUser } = useStore();
-  const editable = can(currentUser?.role, "drivers");
+function FuelPage() {
+  const { fuel, vehicles, trips, addFuel, deleteFuel, currentUser } = useStore();
+  const editable = can(currentUser?.role, "fuel");
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<Driver | null>(null);
-  const [toDelete, setToDelete] = useState<Driver | null>(null);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [catFilter, setCatFilter] = useState("all");
 
-  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormValues>({
-    resolver: zodResolver(schema),
-  });
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   const openNew = () => {
-    setEditing(null);
-    reset({ name: "", employeeId: "", licenseNumber: "", licenseCategory: settings.licenseCategories[0], licenseExpiry: "", phone: "", email: "", address: "", safetyScore: 80, joiningDate: "", status: "Available" });
+    reset({ vehicleId: "", tripId: "none", date: new Date().toISOString().slice(0, 10), quantity: 0, cost: 0, station: "", odometer: 0, distance: 0 });
     setOpen(true);
   };
-  const openEdit = (d: Driver) => { setEditing(d); reset(d); setOpen(true); };
 
   const onSubmit = (values: FormValues) => {
-    if (editing) updateDriver({ ...editing, ...values });
-    else addDriver(values);
+    addFuel({ ...values, tripId: values.tripId === "none" ? undefined : values.tripId });
     setOpen(false);
   };
 
-  const isExpired = (d: Driver) => new Date(d.licenseExpiry) < new Date();
+  const vName = (id: string) => vehicles.find((v) => v.id === id)?.name ?? "—";
+  const q = watch("quantity");
+  const dist = watch("distance");
+  const previewEff = q > 0 ? (dist / q).toFixed(2) : "0.00";
 
-  const filtered = drivers.filter(
-    (d) => (statusFilter === "all" || d.status === statusFilter) && (catFilter === "all" || d.licenseCategory === catFilter),
-  );
-
-  const columns: Column<Driver>[] = [
-    { key: "name", header: "Driver", sortValue: (r) => r.name, render: (r) => (
-      <div><p className="font-medium">{r.name}</p><p className="text-xs text-muted-foreground">{r.employeeId}</p></div>
-    ) },
-    { key: "licenseNumber", header: "License", sortValue: (r) => r.licenseNumber, render: (r) => (
-      <div className="flex items-center gap-1.5">
-        <span>{r.licenseNumber}</span>
-        {isExpired(r) && <AlertTriangle className="h-3.5 w-3.5 text-destructive" />}
-      </div>
-    ) },
-    { key: "licenseCategory", header: "Category", sortValue: (r) => r.licenseCategory },
-    { key: "licenseExpiry", header: "Expiry", sortValue: (r) => r.licenseExpiry, render: (r) => (
-      <span className={isExpired(r) ? "text-destructive font-medium" : ""}>{r.licenseExpiry}</span>
-    ) },
-    { key: "safetyScore", header: "Safety", sortValue: (r) => r.safetyScore, render: (r) => (
-      <span className={r.safetyScore >= 85 ? "text-success font-medium" : r.safetyScore >= 70 ? "text-warning font-medium" : "text-destructive font-medium"}>{r.safetyScore}</span>
-    ) },
-    { key: "phone", header: "Phone", sortValue: (r) => r.phone },
-    { key: "status", header: "Status", sortValue: (r) => r.status, render: (r) => <StatusBadge status={r.status} /> },
+  const columns: Column<FuelLog>[] = [
+    { key: "date", header: "Date", sortValue: (r) => r.date },
+    { key: "vehicleId", header: "Vehicle", render: (r) => <span className="font-medium">{vName(r.vehicleId)}</span> },
+    { key: "station", header: "Station", sortValue: (r) => r.station },
+    { key: "quantity", header: "Liters", sortValue: (r) => r.quantity, render: (r) => `${r.quantity} L` },
+    { key: "cost", header: "Cost", sortValue: (r) => r.cost, render: (r) => money(r.cost) },
+    { key: "distance", header: "Distance", sortValue: (r) => r.distance, render: (r) => `${r.distance} km` },
+    { key: "efficiency", header: "Efficiency", sortValue: (r) => r.efficiency, render: (r) => <span className="font-medium">{r.efficiency} km/L</span> },
     { key: "actions", header: "", render: (r) => (
-      <div className="flex justify-end gap-1">
-        {editable && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>}
-        {editable && <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setToDelete(r)}><Trash2 className="h-4 w-4" /></Button>}
-      </div>
+      editable ? <div className="flex justify-end"><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => deleteFuel(r.id)}><Trash2 className="h-4 w-4" /></Button></div> : null
     ), className: "text-right" },
   ];
 
   return (
     <div>
       <PageHeader
-        title="Driver Management"
-        subtitle="Manage drivers, licenses and safety scores"
-        actions={editable && <Button onClick={openNew}><Plus className="mr-1.5 h-4 w-4" /> Add Driver</Button>}
+        title="Fuel Logs"
+        subtitle="Track fuel consumption with automatic efficiency calculation"
+        actions={editable && <Button onClick={openNew}><Plus className="mr-1.5 h-4 w-4" /> Add Fuel Log</Button>}
       />
-      <DataTable
-        rows={filtered}
-        columns={columns}
-        searchKeys={["name", "employeeId", "licenseNumber"]}
-        exportName="drivers"
-        filters={
-          <div className="flex flex-wrap gap-2">
-            <FilterSelect value={statusFilter} onChange={setStatusFilter} placeholder="Status" options={["Available", "On Trip", "Off Duty", "Suspended"]} />
-            <FilterSelect value={catFilter} onChange={setCatFilter} placeholder="Category" options={settings.licenseCategories} />
-          </div>
-        }
-      />
+      <DataTable rows={fuel} columns={columns} searchKeys={["station"]} exportName="fuel-logs" />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader><DialogTitle>{editing ? "Edit Driver" : "Add Driver"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Add Fuel Log</DialogTitle></DialogHeader>
           <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-2 gap-4">
-            <Field label="Driver Name" error={errors.name?.message}><Input {...register("name")} /></Field>
-            <Field label="Employee ID" error={errors.employeeId?.message}><Input {...register("employeeId")} /></Field>
-            <Field label="License Number" error={errors.licenseNumber?.message}><Input {...register("licenseNumber")} /></Field>
-            <Field label="License Category">
-              <Select value={watch("licenseCategory")} onValueChange={(v) => setValue("licenseCategory", v)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{settings.licenseCategories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+            <Field label="Vehicle" error={errors.vehicleId?.message}>
+              <Select value={watch("vehicleId")} onValueChange={(v) => setValue("vehicleId", v)}>
+                <SelectTrigger><SelectValue placeholder="Select vehicle" /></SelectTrigger>
+                <SelectContent>{vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field label="License Expiry" error={errors.licenseExpiry?.message}><Input type="date" {...register("licenseExpiry")} /></Field>
-            <Field label="Phone" error={errors.phone?.message}><Input {...register("phone")} /></Field>
-            <Field label="Email" error={errors.email?.message}><Input {...register("email")} /></Field>
-            <Field label="Safety Score" error={errors.safetyScore?.message}><Input type="number" {...register("safetyScore")} /></Field>
-            <Field label="Joining Date" error={errors.joiningDate?.message}><Input type="date" {...register("joiningDate")} /></Field>
-            <Field label="Status">
-              <Select value={watch("status")} onValueChange={(v) => setValue("status", v as FormValues["status"])}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{["Available", "On Trip", "Off Duty", "Suspended"].map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+            <Field label="Trip (optional)">
+              <Select value={watch("tripId")} onValueChange={(v) => setValue("tripId", v)}>
+                <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None</SelectItem>
+                  {trips.map((t) => <SelectItem key={t.id} value={t.id}>{t.tripNumber}</SelectItem>)}
+                </SelectContent>
               </Select>
             </Field>
-            <div className="col-span-2"><Field label="Address" error={errors.address?.message}><Input {...register("address")} /></Field></div>
+            <Field label="Fuel Date" error={errors.date?.message}><Input type="date" {...register("date")} /></Field>
+            <Field label="Station" error={errors.station?.message}><Input {...register("station")} /></Field>
+            <Field label="Quantity (L)" error={errors.quantity?.message}><Input type="number" step="0.1" {...register("quantity")} /></Field>
+            <Field label="Cost" error={errors.cost?.message}><Input type="number" {...register("cost")} /></Field>
+            <Field label="Odometer (km)" error={errors.odometer?.message}><Input type="number" {...register("odometer")} /></Field>
+            <Field label="Distance (km)" error={errors.distance?.message}><Input type="number" {...register("distance")} /></Field>
+            <div className="col-span-2 rounded-lg bg-muted/50 p-3 text-sm">
+              Calculated efficiency: <span className="font-semibold">{previewEff} km/L</span>
+            </div>
             <DialogFooter className="col-span-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit">{editing ? "Save changes" : "Add driver"}</Button>
+              <Button type="submit">Add fuel log</Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
-
-      <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {toDelete?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { if (toDelete) deleteDriver(toDelete.id); setToDelete(null); }}>Delete</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

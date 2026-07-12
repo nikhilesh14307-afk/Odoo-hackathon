@@ -1,137 +1,30 @@
-export type Role =
-  | "Admin"
-  | "Fleet Manager"
-  | "Driver"
-  | "Safety Officer"
-  | "Financial Analyst";
-
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  role: Role;
-  password: string;
-  avatar?: string;
-}
-
-export type VehicleStatus = "Available" | "On Trip" | "In Shop" | "Retired";
-
-export interface Vehicle {
-  id: string;
-  name: string;
-  model: string;
-  regNumber: string;
-  type: string;
-  maxLoad: number;
-  odometer: number;
-  acquisitionCost: number;
-  purchaseDate: string;
-  region: string;
-  status: VehicleStatus;
-}
-
-export type DriverStatus = "Available" | "On Trip" | "Off Duty" | "Suspended";
-
-export interface Driver {
-  id: string;
-  name: string;
-  employeeId: string;
-  licenseNumber: string;
-  licenseCategory: string;
-  licenseExpiry: string;
-  phone: string;
-  email: string;
-  address: string;
-  safetyScore: number;
-  joiningDate: string;
-  status: DriverStatus;
-}
-
-export type TripStatus = "Draft" | "Dispatched" | "Completed" | "Cancelled";
-
-export interface Trip {
-  id: string;
-  tripNumber: string;
-  source: string;
-  destination: string;
-  vehicleId: string;
-  driverId: string;
-  cargo: string;
-  cargoWeight: number;
-  plannedDistance: number;
-  estimatedRevenue: number;
-  dispatchDate: string;
-  expectedArrival: string;
-  status: TripStatus;
-  finalOdometer?: number;
-  actualDistance?: number;
-  fuelConsumed?: number;
-  tripRevenue?: number;
-  createdAt: string;
-  dispatchedAt?: string;
-  completedAt?: string;
-  cancelledAt?: string;
-}
-
-export type MaintenanceStatus = "Open" | "In Progress" | "Completed";
-
-export interface MaintenanceLog {
-  id: string;
-  vehicleId: string;
-  type: string;
-  description: string;
-  startDate: string;
-  endDate?: string;
-  cost: number;
-  technician: string;
-  status: MaintenanceStatus;
-}
-
-export interface FuelLog {
-  id: string;
-  vehicleId: string;
-  tripId?: string;
-  date: string;
-  quantity: number;
-  cost: number;
-  station: string;
-  odometer: number;
-  distance: number;
-  efficiency: number;
-}
-
-export type ExpenseType =
-  | "Fuel"
-  | "Maintenance"
-  | "Toll"
-  | "Parking"
-  | "Insurance"
-  | "Miscellaneous";
-
-export interface Expense {
-  id: string;
-  vehicleId?: string;
-  tripId?: string;
-  type: ExpenseType;
-  amount: number;
-  date: string;
-  description: string;
-}
-
-export interface AppNotification {
-  id: string;
-  title: string;
-  message: string;
-  type: string;
-  date: string;
-  read: boolean;
-}
-
-export interface Settings {
-  companyName: string;
-  regions: string[];
-  vehicleTypes: string[];
-  expenseCategories: string[];
-  licenseCategories: string[];
+export function renderErrorPage(): string {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>This page didn't load</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: #fafafa; color: #111; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
+      .card { max-width: 28rem; width: 100%; text-align: center; padding: 2rem; }
+      h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+      p { color: #4b5563; margin: 0 0 1.5rem; }
+      .actions { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
+      a, button { padding: 0.5rem 1rem; border-radius: 0.375rem; font: inherit; cursor: pointer; text-decoration: none; border: 1px solid transparent; }
+      .primary { background: #111; color: #fff; }
+      .secondary { background: #fff; color: #111; border-color: #d1d5db; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>This page didn't load</h1>
+      <p>Something went wrong on our end. You can try refreshing or head back home.</p>
+      <div class="actions">
+        <button class="primary" onclick="location.reload()">Try again</button>
+        <a class="secondary" href="/">Go home</a>
+      </div>
+    </div>
+  </body>
+</html>`;
 }

@@ -3,16 +3,16 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, CheckCircle2, Trash2 } from "lucide-react";
 import { useStore, can } from "@/lib/erp/store";
-import type { Expense } from "@/lib/erp/types";
+import type { MaintenanceLog } from "@/lib/erp/types";
 import { PageHeader } from "@/components/erp/AppLayout";
 import { DataTable, type Column } from "@/components/erp/DataTable";
-import { money } from "@/components/erp/StatusBadge";
+import { StatusBadge, money } from "@/components/erp/StatusBadge";
 import { Field, FilterSelect } from "./_app.vehicles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -28,104 +28,107 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export const Route = createFileRoute("/_app/expenses")({
-  head: () => ({ meta: [{ title: "Expenses — TransitOps" }] }),
-  component: ExpensesPage,
+export const Route = createFileRoute("/_app/maintenance")({
+  head: () => ({ meta: [{ title: "Maintenance — TransitOps" }] }),
+  component: MaintenancePage,
 });
 
-const types = ["Fuel", "Maintenance", "Toll", "Parking", "Insurance", "Miscellaneous"] as const;
-
 const schema = z.object({
-  vehicleId: z.string().optional(),
-  tripId: z.string().optional(),
-  type: z.enum(types),
-  amount: z.coerce.number().min(0),
-  date: z.string().min(1, "Required"),
+  vehicleId: z.string().min(1, "Select a vehicle"),
+  type: z.string().min(1, "Required"),
   description: z.string().min(1, "Required"),
+  startDate: z.string().min(1, "Required"),
+  endDate: z.string().optional(),
+  cost: z.coerce.number().min(0),
+  technician: z.string().min(1, "Required"),
+  status: z.enum(["Open", "In Progress", "Completed"]),
 });
 type FormValues = z.infer<typeof schema>;
 
-function ExpensesPage() {
-  const { expenses, vehicles, trips, addExpense, deleteExpense, currentUser } = useStore();
-  const editable = can(currentUser?.role, "expenses");
+function MaintenancePage() {
+  const { maintenance, vehicles, addMaintenance, updateMaintenance, closeMaintenance, deleteMaintenance, currentUser } = useStore();
+  const editable = can(currentUser?.role, "maintenance");
   const [open, setOpen] = useState(false);
-  const [typeFilter, setTypeFilter] = useState("all");
+  const [editing, setEditing] = useState<MaintenanceLog | null>(null);
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
+  // Vehicles selectable for new maintenance: not retired
+  const selectable = vehicles.filter((v) => v.status !== "Retired");
+
   const openNew = () => {
-    reset({ vehicleId: "none", tripId: "none", type: "Fuel", amount: 0, date: new Date().toISOString().slice(0, 10), description: "" });
+    setEditing(null);
+    reset({ vehicleId: "", type: "", description: "", startDate: new Date().toISOString().slice(0, 10), endDate: "", cost: 0, technician: "", status: "Open" });
     setOpen(true);
   };
+  const openEdit = (m: MaintenanceLog) => { setEditing(m); reset({ ...m, endDate: m.endDate ?? "" }); setOpen(true); };
+
   const onSubmit = (values: FormValues) => {
-    addExpense({ ...values, vehicleId: values.vehicleId === "none" ? undefined : values.vehicleId, tripId: values.tripId === "none" ? undefined : values.tripId });
+    if (editing) updateMaintenance({ ...editing, ...values });
+    else addMaintenance(values);
     setOpen(false);
   };
 
-  const vName = (id?: string) => (id ? vehicles.find((v) => v.id === id)?.name ?? "—" : "—");
-  const total = expenses.reduce((s, e) => s + e.amount, 0);
-  const fuelC = expenses.filter((e) => e.type === "Fuel").reduce((s, e) => s + e.amount, 0);
-  const maintC = expenses.filter((e) => e.type === "Maintenance").reduce((s, e) => s + e.amount, 0);
-  const otherC = total - fuelC - maintC;
-  const filtered = expenses.filter((e) => typeFilter === "all" || e.type === typeFilter);
+  const vName = (id: string) => vehicles.find((v) => v.id === id)?.name ?? "—";
+  const filtered = maintenance.filter((m) => statusFilter === "all" || m.status === statusFilter);
 
-  const columns: Column<Expense>[] = [
-    { key: "date", header: "Date", sortValue: (r) => r.date },
+  const columns: Column<MaintenanceLog>[] = [
+    { key: "id", header: "ID", render: (r) => <span className="font-mono text-xs">{r.id.slice(0, 6).toUpperCase()}</span> },
+    { key: "vehicleId", header: "Vehicle", render: (r) => <span className="font-medium">{vName(r.vehicleId)}</span> },
     { key: "type", header: "Type", sortValue: (r) => r.type },
-    { key: "vehicleId", header: "Vehicle", render: (r) => vName(r.vehicleId) },
-    { key: "description", header: "Description", render: (r) => <span className="text-muted-foreground">{r.description}</span> },
-    { key: "amount", header: "Amount", sortValue: (r) => r.amount, render: (r) => <span className="font-medium">{money(r.amount)}</span> },
-    { key: "actions", header: "", render: (r) => (editable ? <div className="flex justify-end"><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => deleteExpense(r.id)}><Trash2 className="h-4 w-4" /></Button></div> : null), className: "text-right" },
+    { key: "technician", header: "Technician", sortValue: (r) => r.technician },
+    { key: "startDate", header: "Start", sortValue: (r) => r.startDate },
+    { key: "cost", header: "Cost", sortValue: (r) => r.cost, render: (r) => money(r.cost) },
+    { key: "status", header: "Status", sortValue: (r) => r.status, render: (r) => <StatusBadge status={r.status} /> },
+    { key: "actions", header: "", render: (r) => (
+      <div className="flex justify-end gap-1">
+        {editable && r.status !== "Completed" && <Button variant="ghost" size="icon" className="h-8 w-8 text-success" title="Close" onClick={() => closeMaintenance(r.id)}><CheckCircle2 className="h-4 w-4" /></Button>}
+        {editable && <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => deleteMaintenance(r.id)}><Trash2 className="h-4 w-4" /></Button>}
+      </div>
+    ), className: "text-right" },
   ];
 
   return (
     <div>
       <PageHeader
-        title="Expense Management"
-        subtitle="Track all operational costs across the fleet"
-        actions={editable && <Button onClick={openNew}><Plus className="mr-1.5 h-4 w-4" /> Add Expense</Button>}
+        title="Maintenance"
+        subtitle="Schedule service — vehicles move to the shop automatically"
+        actions={editable && <Button onClick={openNew}><Plus className="mr-1.5 h-4 w-4" /> Schedule Maintenance</Button>}
       />
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[["Total Operational Cost", total], ["Fuel Cost", fuelC], ["Maintenance Cost", maintC], ["Other Expenses", otherC]].map(([label, val]) => (
-          <Card key={label as string}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-bold">{money(val as number)}</p></CardContent></Card>
-        ))}
-      </div>
       <DataTable
         rows={filtered}
         columns={columns}
-        searchKeys={["description", "type"]}
-        exportName="expenses"
-        filters={<FilterSelect value={typeFilter} onChange={setTypeFilter} placeholder="Type" options={[...types]} />}
+        searchKeys={["type", "technician", "description"]}
+        exportName="maintenance"
+        filters={<FilterSelect value={statusFilter} onChange={setStatusFilter} placeholder="Status" options={["Open", "In Progress", "Completed"]} />}
       />
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader><DialogTitle>Add Expense</DialogTitle></DialogHeader>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader><DialogTitle>{editing ? "Edit Maintenance" : "Schedule Maintenance"}</DialogTitle></DialogHeader>
           <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-2 gap-4">
-            <Field label="Expense Type">
-              <Select value={watch("type")} onValueChange={(v) => setValue("type", v as FormValues["type"])}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{types.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
-              </Select>
-            </Field>
-            <Field label="Amount" error={errors.amount?.message}><Input type="number" {...register("amount")} /></Field>
-            <Field label="Vehicle (optional)">
+            <Field label="Vehicle" error={errors.vehicleId?.message}>
               <Select value={watch("vehicleId")} onValueChange={(v) => setValue("vehicleId", v)}>
-                <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
-                <SelectContent><SelectItem value="none">None</SelectItem>{vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}</SelectContent>
+                <SelectTrigger><SelectValue placeholder="Select vehicle" /></SelectTrigger>
+                <SelectContent>{selectable.map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field label="Trip (optional)">
-              <Select value={watch("tripId")} onValueChange={(v) => setValue("tripId", v)}>
-                <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
-                <SelectContent><SelectItem value="none">None</SelectItem>{trips.map((t) => <SelectItem key={t.id} value={t.id}>{t.tripNumber}</SelectItem>)}</SelectContent>
+            <Field label="Maintenance Type" error={errors.type?.message}><Input {...register("type")} /></Field>
+            <Field label="Technician" error={errors.technician?.message}><Input {...register("technician")} /></Field>
+            <Field label="Cost" error={errors.cost?.message}><Input type="number" {...register("cost")} /></Field>
+            <Field label="Start Date" error={errors.startDate?.message}><Input type="date" {...register("startDate")} /></Field>
+            <Field label="End Date"><Input type="date" {...register("endDate")} /></Field>
+            <Field label="Status">
+              <Select value={watch("status")} onValueChange={(v) => setValue("status", v as FormValues["status"])}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{["Open", "In Progress", "Completed"].map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field label="Date" error={errors.date?.message}><Input type="date" {...register("date")} /></Field>
-            <div className="col-span-2"><Field label="Description" error={errors.description?.message}><Input {...register("description")} /></Field></div>
+            <div className="col-span-2"><Field label="Description" error={errors.description?.message}><Textarea rows={2} {...register("description")} /></Field></div>
             <DialogFooter className="col-span-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit">Add expense</Button>
+              <Button type="submit">{editing ? "Save changes" : "Schedule"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>
