@@ -1,186 +1,145 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Plus, Pencil, Trash2, AlertTriangle } from "lucide-react";
-import { useStore, can } from "@/lib/erp/store";
-import type { Driver } from "@/lib/erp/types";
-import { PageHeader } from "@/components/erp/AppLayout";
-import { DataTable, type Column } from "@/components/erp/DataTable";
-import { StatusBadge } from "@/components/erp/StatusBadge";
-import { Field, FilterSelect } from "./_app.vehicles";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Outlet,
+  Link,
+  createRootRouteWithContext,
+  useRouter,
+  HeadContent,
+  Scripts,
+} from "@tanstack/react-router";
+import { useEffect, type ReactNode } from "react";
 
-export const Route = createFileRoute("/_app/drivers")({
-  head: () => ({ meta: [{ title: "Driver Management — TransitOps" }] }),
-  component: DriversPage,
-});
+import appCss from "../styles.css?url";
+import { reportLovableError } from "../lib/lovable-error-reporting";
+import { StoreProvider } from "../lib/erp/store";
+import { Toaster } from "../components/ui/sonner";
 
-const schema = z.object({
-  name: z.string().min(1, "Required"),
-  employeeId: z.string().min(1, "Required"),
-  licenseNumber: z.string().min(1, "Required"),
-  licenseCategory: z.string().min(1, "Required"),
-  licenseExpiry: z.string().min(1, "Required"),
-  phone: z.string().min(1, "Required"),
-  email: z.string().email(),
-  address: z.string().min(1, "Required"),
-  safetyScore: z.coerce.number().min(0).max(100),
-  joiningDate: z.string().min(1, "Required"),
-  status: z.enum(["Available", "On Trip", "Off Duty", "Suspended"]),
-});
-type FormValues = z.infer<typeof schema>;
-
-function DriversPage() {
-  const { drivers, addDriver, updateDriver, deleteDriver, settings, currentUser } = useStore();
-  const editable = can(currentUser?.role, "drivers");
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<Driver | null>(null);
-  const [toDelete, setToDelete] = useState<Driver | null>(null);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [catFilter, setCatFilter] = useState("all");
-
-  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormValues>({
-    resolver: zodResolver(schema),
-  });
-
-  const openNew = () => {
-    setEditing(null);
-    reset({ name: "", employeeId: "", licenseNumber: "", licenseCategory: settings.licenseCategories[0], licenseExpiry: "", phone: "", email: "", address: "", safetyScore: 80, joiningDate: "", status: "Available" });
-    setOpen(true);
-  };
-  const openEdit = (d: Driver) => { setEditing(d); reset(d); setOpen(true); };
-
-  const onSubmit = (values: FormValues) => {
-    if (editing) updateDriver({ ...editing, ...values });
-    else addDriver(values);
-    setOpen(false);
-  };
-
-  const isExpired = (d: Driver) => new Date(d.licenseExpiry) < new Date();
-
-  const filtered = drivers.filter(
-    (d) => (statusFilter === "all" || d.status === statusFilter) && (catFilter === "all" || d.licenseCategory === catFilter),
+function NotFoundComponent() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="max-w-md text-center">
+        <h1 className="text-7xl font-bold text-foreground">404</h1>
+        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          The page you're looking for doesn't exist or has been moved.
+        </p>
+        <div className="mt-6">
+          <Link
+            to="/"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            Go home
+          </Link>
+        </div>
+      </div>
+    </div>
   );
+}
 
-  const columns: Column<Driver>[] = [
-    { key: "name", header: "Driver", sortValue: (r) => r.name, render: (r) => (
-      <div><p className="font-medium">{r.name}</p><p className="text-xs text-muted-foreground">{r.employeeId}</p></div>
-    ) },
-    { key: "licenseNumber", header: "License", sortValue: (r) => r.licenseNumber, render: (r) => (
-      <div className="flex items-center gap-1.5">
-        <span>{r.licenseNumber}</span>
-        {isExpired(r) && <AlertTriangle className="h-3.5 w-3.5 text-destructive" />}
-      </div>
-    ) },
-    { key: "licenseCategory", header: "Category", sortValue: (r) => r.licenseCategory },
-    { key: "licenseExpiry", header: "Expiry", sortValue: (r) => r.licenseExpiry, render: (r) => (
-      <span className={isExpired(r) ? "text-destructive font-medium" : ""}>{r.licenseExpiry}</span>
-    ) },
-    { key: "safetyScore", header: "Safety", sortValue: (r) => r.safetyScore, render: (r) => (
-      <span className={r.safetyScore >= 85 ? "text-success font-medium" : r.safetyScore >= 70 ? "text-warning font-medium" : "text-destructive font-medium"}>{r.safetyScore}</span>
-    ) },
-    { key: "phone", header: "Phone", sortValue: (r) => r.phone },
-    { key: "status", header: "Status", sortValue: (r) => r.status, render: (r) => <StatusBadge status={r.status} /> },
-    { key: "actions", header: "", render: (r) => (
-      <div className="flex justify-end gap-1">
-        {editable && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>}
-        {editable && <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setToDelete(r)}><Trash2 className="h-4 w-4" /></Button>}
-      </div>
-    ), className: "text-right" },
-  ];
+function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+  console.error(error);
+  const router = useRouter();
+  useEffect(() => {
+    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+  }, [error]);
 
   return (
-    <div>
-      <PageHeader
-        title="Driver Management"
-        subtitle="Manage drivers, licenses and safety scores"
-        actions={editable && <Button onClick={openNew}><Plus className="mr-1.5 h-4 w-4" /> Add Driver</Button>}
-      />
-      <DataTable
-        rows={filtered}
-        columns={columns}
-        searchKeys={["name", "employeeId", "licenseNumber"]}
-        exportName="drivers"
-        filters={
-          <div className="flex flex-wrap gap-2">
-            <FilterSelect value={statusFilter} onChange={setStatusFilter} placeholder="Status" options={["Available", "On Trip", "Off Duty", "Suspended"]} />
-            <FilterSelect value={catFilter} onChange={setCatFilter} placeholder="Category" options={settings.licenseCategories} />
-          </div>
-        }
-      />
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader><DialogTitle>{editing ? "Edit Driver" : "Add Driver"}</DialogTitle></DialogHeader>
-          <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-2 gap-4">
-            <Field label="Driver Name" error={errors.name?.message}><Input {...register("name")} /></Field>
-            <Field label="Employee ID" error={errors.employeeId?.message}><Input {...register("employeeId")} /></Field>
-            <Field label="License Number" error={errors.licenseNumber?.message}><Input {...register("licenseNumber")} /></Field>
-            <Field label="License Category">
-              <Select value={watch("licenseCategory")} onValueChange={(v) => setValue("licenseCategory", v)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{settings.licenseCategories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-              </Select>
-            </Field>
-            <Field label="License Expiry" error={errors.licenseExpiry?.message}><Input type="date" {...register("licenseExpiry")} /></Field>
-            <Field label="Phone" error={errors.phone?.message}><Input {...register("phone")} /></Field>
-            <Field label="Email" error={errors.email?.message}><Input {...register("email")} /></Field>
-            <Field label="Safety Score" error={errors.safetyScore?.message}><Input type="number" {...register("safetyScore")} /></Field>
-            <Field label="Joining Date" error={errors.joiningDate?.message}><Input type="date" {...register("joiningDate")} /></Field>
-            <Field label="Status">
-              <Select value={watch("status")} onValueChange={(v) => setValue("status", v as FormValues["status"])}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{["Available", "On Trip", "Off Duty", "Suspended"].map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-              </Select>
-            </Field>
-            <div className="col-span-2"><Field label="Address" error={errors.address?.message}><Input {...register("address")} /></Field></div>
-            <DialogFooter className="col-span-2">
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit">{editing ? "Save changes" : "Add driver"}</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {toDelete?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { if (toDelete) deleteDriver(toDelete.id); setToDelete(null); }}>Delete</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="max-w-md text-center">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+          This page didn't load
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Something went wrong on our end. You can try refreshing or head back home.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <button
+            onClick={() => {
+              router.invalidate();
+              reset();
+            }}
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            Try again
+          </button>
+          <a
+            href="/"
+            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          >
+            Go home
+          </a>
+        </div>
+      </div>
     </div>
+  );
+}
+
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  head: () => ({
+    meta: [
+      { charSet: "utf-8" },
+      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { title: "TransitOps — Smart Transport Operations Platform" },
+      {
+        name: "description",
+        content:
+          "TransitOps is an enterprise ERP for logistics teams to manage fleets, drivers, trips, maintenance, fuel, expenses, and analytics in one place.",
+      },
+      { name: "author", content: "TransitOps" },
+      { property: "og:title", content: "TransitOps — Smart Transport Operations Platform" },
+      {
+        property: "og:description",
+        content: "TransitOps is an enterprise ERP for logistics teams to manage fleets, drivers, trips, maintenance, fuel, expenses, and analytics in one place.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:site", content: "@TransitOps" },
+      { name: "twitter:title", content: "TransitOps — Smart Transport Operations Platform" },
+      { name: "twitter:description", content: "TransitOps is an enterprise ERP for logistics teams to manage fleets, drivers, trips, maintenance, fuel, expenses, and analytics in one place." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/291699c4-9199-4d34-ae5a-54220c2d0eb2/id-preview-c8965152--4ef50759-645a-411f-933b-d2e70282ee50.lovable.app-1783831028408.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/291699c4-9199-4d34-ae5a-54220c2d0eb2/id-preview-c8965152--4ef50759-645a-411f-933b-d2e70282ee50.lovable.app-1783831028408.png" },
+    ],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap",
+      },
+    ],
+  }),
+  shellComponent: RootShell,
+  component: RootComponent,
+  notFoundComponent: NotFoundComponent,
+  errorComponent: ErrorComponent,
+});
+
+function RootShell({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        {children}
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+
+function RootComponent() {
+  const { queryClient } = Route.useRouteContext();
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <StoreProvider>
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <Outlet />
+        <Toaster richColors position="top-right" />
+      </StoreProvider>
+    </QueryClientProvider>
   );
 }
