@@ -77,6 +77,11 @@ Some features I would like to add in the future include:
 
 ---
 
+## 🔗 Quick Access
+
+- 🚀 Live Demo: https://transitops-teal.vercel.app
+- 💻 Source Code: https://github.com/nikhilesh14307-afk/Odoo-hackathon
+
 ## Author
 
 **Dommaraju Nikhilesh Raju**
