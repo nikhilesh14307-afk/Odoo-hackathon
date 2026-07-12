@@ -77,14 +77,14 @@ Some features I would like to add in the future include:
 
 ---
 
-## 👨‍💻 Author
+## Author
 
 **Dommaraju Nikhilesh Raju**
 
-📧 Email: nikhilesh14307@gmail.com
+Email: nikhilesh14307@gmail.com
 
-💼 LinkedIn:
+LinkedIn:
 https://www.linkedin.com/in/nikhilesh-raju-d-143778368
 
-💻 GitHub:
+GitHub:
 https://github.com/nikhilesh14307-afk
